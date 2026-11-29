@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/noamsto/agent-smith/internal/analyst"
@@ -59,7 +60,7 @@ func runPrepare(args []string) {
 			// Fail open at the CLI boundary so the operator sees a warning naming the
 			// repo; Prepare also fails open on a non-nil error as defense in depth.
 			OpenPRsForRepo: func(root string) ([]applier.PullRequest, error) {
-				prs, err := applier.GhOpenPRs(applier.Run, root)()
+				prs, err := applier.GhOpenPRs(applier.Run, exec.LookPath, root)()
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "warning: open-PR dedup skipped for %s: %v\n", root, err)
 					return nil, nil
@@ -262,7 +263,7 @@ func runReconcile(args []string) {
 	}
 	var statuses []applier.PRStatus
 	for _, url := range urls {
-		s, err := applier.FetchPRStatus(applier.Run, url)
+		s, err := applier.FetchPRStatus(applier.Run, exec.LookPath, url)
 		if err != nil {
 			fatal(err)
 		}

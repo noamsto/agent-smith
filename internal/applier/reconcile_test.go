@@ -3,6 +3,7 @@ package applier
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -90,5 +91,40 @@ func TestEntryPRURLsDistinct(t *testing.T) {
 	}
 	if len(urls) != 3 {
 		t.Fatalf("expected 3 distinct PR URLs, got %v", urls)
+	}
+}
+
+func TestFetchPRStatusReadBinary(t *testing.T) {
+	const prURL = "https://github.com/noamsto/app-a/pull/7"
+	tests := []struct {
+		name     string
+		present  []string
+		wantArgv []string
+	}{
+		{
+			name:     "forged on PATH",
+			present:  []string{"forged", "gh"},
+			wantArgv: []string{"forged", "pr", "view", prURL, "--json", "url,state"},
+		},
+		{
+			name:     "forged absent falls back to gh",
+			present:  []string{"gh"},
+			wantArgv: []string{"gh", "pr", "view", prURL, "--json", "url,state"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &recordRunner{out: []byte(`{"url":"` + prURL + `","state":"MERGED"}`)}
+			status, err := FetchPRStatus(r.run, lookPathFor(tt.present...), prURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status.State != "MERGED" {
+				t.Errorf("state = %q, want MERGED", status.State)
+			}
+			if len(r.calls) != 1 || !slices.Equal(r.calls[0], tt.wantArgv) {
+				t.Errorf("argv = %v, want %v", r.calls, tt.wantArgv)
+			}
+		})
 	}
 }

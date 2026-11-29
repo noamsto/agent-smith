@@ -107,18 +107,19 @@ func EntryPRURLs(dir string) ([]string, error) {
 	return urls, nil
 }
 
-// FetchPRStatus resolves one PR by URL via `gh pr view`. Addressing each PR
+// FetchPRStatus resolves one PR by URL via `gh pr view` (or forged). Addressing each PR
 // directly is what keeps an older PR in a high-volume repo reachable: a repo-wide
 // `gh pr list` is capped at a recency window, so it silently omits any PR that has
 // scrolled past it and Reconcile then leaves that entry unstamped forever.
-func FetchPRStatus(run runner, prURL string) (PRStatus, error) {
-	out, err := run("", "gh", "pr", "view", prURL, "--json", "url,state")
+func FetchPRStatus(run runner, lookPath func(string) (string, error), prURL string) (PRStatus, error) {
+	bin := prCLI(lookPath)
+	out, err := run("", bin, "pr", "view", prURL, "--json", "url,state")
 	if err != nil {
-		return PRStatus{}, fmt.Errorf("gh pr view %s: %w", prURL, err)
+		return PRStatus{}, fmt.Errorf("%s pr view %s: %w", bin, prURL, err)
 	}
 	var status PRStatus
 	if err := json.Unmarshal(out, &status); err != nil {
-		return PRStatus{}, fmt.Errorf("decode gh pr view %s: %w", prURL, err)
+		return PRStatus{}, fmt.Errorf("decode %s pr view %s: %w", bin, prURL, err)
 	}
 	return status, nil
 }
