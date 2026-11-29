@@ -4,10 +4,32 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/noamsto/agent-smith/internal/analyst"
 )
+
+// recordRunner records each argv (binary first) and returns out for every call.
+type recordRunner struct {
+	calls [][]string
+	out   []byte
+}
+
+func (r *recordRunner) run(dir, name string, args ...string) ([]byte, error) {
+	r.calls = append(r.calls, append([]string{name}, args...))
+	return r.out, nil
+}
+
+// lookPathFor reports only the named binaries as present on PATH.
+func lookPathFor(present ...string) func(string) (string, error) {
+	return func(name string) (string, error) {
+		if slices.Contains(present, name) {
+			return "/fake/bin/" + name, nil
+		}
+		return "", fmt.Errorf("%s: not found", name)
+	}
+}
 
 // writeProposals marshals a proposals JSON file and returns its path.
 func writeProposals(t *testing.T, json string) string {
@@ -263,5 +285,35 @@ func TestPrepareDedupFailsOpen(t *testing.T) {
 	}
 	if plan[0].Status != StatusReady {
 		t.Errorf("status = %q, want ready (a repo we can't query never blocks)", plan[0].Status)
+	}
+}
+
+func TestGhOpenPRsReadBinary(t *testing.T) {
+	tests := []struct {
+		name     string
+		present  []string
+		wantArgv []string
+	}{
+		{
+			name:     "forged on PATH bypasses its cache",
+			present:  []string{"forged", "gh"},
+			wantArgv: []string{"forged", "pr", "list", "--state", "open", "--json", "number,title,headRefName,url", "--max-age", "0"},
+		},
+		{
+			name:     "forged absent falls back to gh",
+			present:  []string{"gh"},
+			wantArgv: []string{"gh", "pr", "list", "--state", "open", "--json", "number,title,headRefName,url"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &recordRunner{out: []byte(`[]`)}
+			if _, err := GhOpenPRs(r.run, lookPathFor(tt.present...), "/repo")(); err != nil {
+				t.Fatal(err)
+			}
+			if len(r.calls) != 1 || !slices.Equal(r.calls[0], tt.wantArgv) {
+				t.Errorf("argv = %v, want %v", r.calls, tt.wantArgv)
+			}
+		})
 	}
 }

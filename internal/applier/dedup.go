@@ -45,17 +45,32 @@ type PullRequest struct {
 	URL         string `json:"url"`
 }
 
-// GhOpenPRs returns the open PRs for the repo rooted at dir via the gh CLI.
-func GhOpenPRs(run runner, dir string) func() ([]PullRequest, error) {
+// prCLI picks the binary that serves PR reads: forged's local cache when it is on
+// PATH, otherwise the gh CLI.
+func prCLI(lookPath func(string) (string, error)) string {
+	if _, err := lookPath("forged"); err == nil {
+		return "forged"
+	}
+	return "gh"
+}
+
+// GhOpenPRs returns the open PRs for the repo rooted at dir via forged or gh.
+func GhOpenPRs(run runner, lookPath func(string) (string, error), dir string) func() ([]PullRequest, error) {
 	return func() ([]PullRequest, error) {
-		out, err := run(dir, "gh", "pr", "list", "--state", "open",
-			"--json", "number,title,headRefName,url")
+		bin := prCLI(lookPath)
+		args := []string{"pr", "list", "--state", "open",
+			"--json", "number,title,headRefName,url"}
+		if bin == "forged" {
+			// The duplicate-PR guard must see a PR opened seconds ago, so bypass forged's cache.
+			args = append(args, "--max-age", "0")
+		}
+		out, err := run(dir, bin, args...)
 		if err != nil {
-			return nil, fmt.Errorf("gh pr list: %w: %s", err, out)
+			return nil, fmt.Errorf("%s pr list: %w: %s", bin, err, out)
 		}
 		var prs []PullRequest
 		if err := json.Unmarshal(out, &prs); err != nil {
-			return nil, fmt.Errorf("gh pr list: parse: %w", err)
+			return nil, fmt.Errorf("%s pr list: parse: %w", bin, err)
 		}
 		return prs, nil
 	}
