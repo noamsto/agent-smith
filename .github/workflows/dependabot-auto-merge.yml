@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   auto-merge:
-    uses: noamsto/.github/.github/workflows/dependabot-auto-merge.yml@v1
+    uses: noamsto/.github/.github/workflows/dependabot-auto-merge.yml@v2
     with:
       app-client-id: ${{ vars.VENDOR_HASH_APP_CLIENT_ID }}
     secrets:
