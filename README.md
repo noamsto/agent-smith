@@ -1,3 +1,6 @@
+> [!WARNING]
+> **agent-smith will be archived on or around December 19, 2026.** I'm no longer maintaining it. Once archived, the repository is read-only: no new issues, pull requests or comments, and CI, Dependabot and new releases stop, including pushes to dispatcher.cachix.org. The code, existing releases and the `github:noamsto/agent-smith` flake input stay available. Forks are welcome under the MIT license.
+
 <div align="center">
 
 # 🕶️ agent-smith
